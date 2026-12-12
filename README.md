@@ -43,6 +43,9 @@ src/
   run_experiments.py   cross-validated comparison of the models
   finalize.py          fits the chosen model on all training rows and saves it
   evaluate_test.py     scores the saved model on the test set, once
+  explain.py           LIME and SHAP helpers (one row at a time, also usable by the app)
+  run_explanations.py  evaluates LIME and SHAP on 30 random test rows, writes tables and figures
+  make_explainer_artifacts.py  saves the small files the app's explanations need
 artifacts/             saved model, category spec, input schema
 experiments/           cross-validation log, best settings, test result
 notebooks/             EDA, models, explanations
@@ -70,9 +73,24 @@ python -m src.run_experiments rf
 python -m src.run_experiments lgbm
 python -m src.finalize lgbm
 python -m src.evaluate_test
+python -m src.make_explainer_artifacts
+python -m src.run_explanations
 ```
 
-`run_experiments` writes `experiments/cv_results.csv` and `experiments/best_<model>.json`. `finalize` writes the files in `artifacts/`. `evaluate_test` refuses to run twice so the test set is not reused for tuning.
+`run_experiments` writes `experiments/cv_results.csv` and `experiments/best_<model>.json`. `finalize` writes the files in `artifacts/`. `evaluate_test` refuses to run twice so the test set is not reused for tuning. `make_explainer_artifacts` writes `artifacts/explainer_artifacts.joblib` (LIME's training mean and standard deviation, and a 500-row SHAP background sample). `run_explanations` only explains rows with the frozen model (about 2 minutes) and writes `experiments/explanations/` and `report/figures/`.
+
+## Explainability interface
+
+The app imports these from `src/explain.py`. `row` is a one-row DataFrame of the 17 original features (what the app's `build_row()` returns). Nothing is trained or re-fitted: they load `artifacts/final_model.joblib`, `artifacts/category_spec.json` and `artifacts/explainer_artifacts.joblib`, and take about half a second per row. Both methods explain the same output, the delivery time in **minutes** (the raw regression output), and both are mapped back to the 17 original features (one-hot columns summed).
+
+| Function | Returns |
+| --- | --- |
+| `explain_lime(row, seed=0)` | `weights` (17 features, minutes per +1 SD), `r2_weighted` (local fidelity), `r2_unweighted`, `local_pred` (surrogate prediction), `bb_pred` (black-box prediction), `top3` |
+| `explain_shap(row)` | `values` (17 features, minutes), `baseline` (expected value), `reconstructed`, `abs_error`, `black_box_pred`, `scale`, `top3` |
+| `explain_both(row, seed=0)` | `prediction`, `lime`, `shap`, `top3_agreement`, `shared_top3`, `directional_agreement` (NaN if no shared feature), `imputed_inputs` (inputs that were missing and replaced by the model's median imputer) |
+| `plain_language_summary(result, typical_error_minutes=None)` | a short text for a non-technical user, built from `explain_both`'s result |
+
+Example: `res = explain_both(row)`, then plot `res["lime"]["weights"]` and `res["shap"]["values"]` as bar charts and show `res["lime"]["r2_weighted"]`, `res["lime"]["local_pred"]`, `res["lime"]["bb_pred"]`, `res["shap"]["baseline"]`, `res["shap"]["reconstructed"]` and `res["shap"]["abs_error"]`.
 
 ## Run the app
 
