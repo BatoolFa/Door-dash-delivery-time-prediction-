@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import joblib
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -175,11 +176,24 @@ m2.caption(
     "restaurant-load information."
 )
 
+def bar_chart(values: pd.Series, title: str, xlabel: str):
+    """Horizontal bars for the 10 largest effects; orange raises the estimate, blue lowers it."""
+    top = values.reindex(values.abs().sort_values().index).tail(10)
+    fig, ax = plt.subplots(figsize=(5.5, 4.2))
+    ax.barh([n.replace("_", " ") for n in top.index], top.values,
+            color=["#d95f02" if v > 0 else "#1f78b4" for v in top.values])
+    ax.axvline(0, color="grey", linewidth=0.8)
+    ax.set_title(title)
+    ax.set_xlabel(xlabel)
+    fig.tight_layout()
+    return fig
+
+
 # ------------------------------------------------------------------ explanations
 st.header("Why this prediction?")
 try:
     # Person B: expected interface, see README ("Explainability interface").
-    from src.explain import explain_lime, explain_shap  # noqa: F401
+    from src.explain import explain_both, plain_language_summary
     explain_ready = True
 except ImportError:
     explain_ready = False
@@ -192,7 +206,42 @@ if not explain_ready:
         "and a plain-language summary."
     )
 else:
-    st.info("TODO: render explain_lime(row) / explain_shap(row) results here.")
+    with st.spinner("Computing LIME and SHAP explanations..."):
+        result = explain_both(row)
+    lime, shap_r = result["lime"], result["shap"]
+
+    st.write(plain_language_summary(result, typical_error_minutes=info["cv_mae_mean"]))
+
+    left, right = st.columns(2)
+    with left:
+        st.subheader("LIME (local surrogate)")
+        st.pyplot(bar_chart(lime["weights"], "LIME weights", "minutes per +1 standard deviation"))
+        plt.close("all")
+        a, b = st.columns(2)
+        a.metric("Black-box prediction", f"{lime['bb_pred']:.1f} min")
+        b.metric("Local surrogate prediction", f"{lime['local_pred']:.1f} min")
+        a.metric("Fidelity R² (kernel-weighted)", f"{lime['r2_weighted']:.3f}")
+        b.metric("Fidelity R² (equal weights)", f"{lime['r2_unweighted']:.3f}")
+    with right:
+        st.subheader("SHAP (TreeSHAP)")
+        st.pyplot(bar_chart(shap_r["values"], "SHAP values", "minutes added to the baseline"))
+        plt.close("all")
+        a, b = st.columns(2)
+        a.metric("Baseline (expected value)", f"{shap_r['baseline']:.1f} min")
+        b.metric("Reconstructed output", f"{shap_r['reconstructed']:.1f} min")
+        a.metric("Absolute reconstruction error", f"{shap_r['abs_error']:.4f} min")
+        b.metric("Output scale", str(shap_r["scale"]))
+
+    st.subheader("Do LIME and SHAP agree?")
+    g1, g2, g3 = st.columns(3)
+    g1.metric("Top-3 agreement", f"{result['top3_agreement'] * 3:.0f} of 3")
+    g2.metric("Shared top-3 features", ", ".join(f.replace("_", " ") for f in result["shared_top3"]) or "none")
+    g3.metric("Directional agreement", f"{result['directional_agreement']:.0%}")
+    st.caption(
+        "LIME weights are minutes per +1 standard deviation of a feature; SHAP values are minutes "
+        "added to or removed from the baseline. Both are grouped back to the 17 input features. "
+        "They describe what the model relies on, not what causes a delay."
+    )
 
 with st.expander("Model input as the model sees it"):
     st.dataframe(row.T.rename(columns={0: "value"}).astype(str))
