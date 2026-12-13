@@ -59,7 +59,7 @@ report/                the final report (LaTeX source in main.tex and part*.tex,
 Python 3.11 or newer is required (the pinned packages do not install on older versions). The project was developed and tested with Python 3.12.
 
 ```bash
-git clone https://github.com/huzaifai005/Door-dash-delivery-time-prediction-
+git clone https://github.com/BatoolFa/Door-dash-delivery-time-prediction-
 cd Door-dash-delivery-time-prediction-
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
