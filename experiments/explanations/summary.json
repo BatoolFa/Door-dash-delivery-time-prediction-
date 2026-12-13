@@ -1,0 +1,530 @@
+{
+  "config": {
+    "evaluation_rows_total": 30,
+    "main_set_size": 30,
+    "row_selection": "random permutation of test rows, seed 42",
+    "lime": {
+      "package": "lime 0.2.0.1",
+      "mode": "regression",
+      "columns": 65,
+      "num_samples": 5000,
+      "kernel_width": 6.046693311223912,
+      "kernel": "Gaussian exp(-d^2/(2 w^2)) on standardized columns",
+      "sampling": "training distribution (lime default)",
+      "discretize_continuous": false,
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "main_seed": 0,
+      "surrogate": "ridge regression (alpha=1)"
+    },
+    "shap": {
+      "package": "shap 0.54.1",
+      "explainer": "TreeExplainer, interventional",
+      "background_rows": 500,
+      "background_seed": 0,
+      "output": "minutes (raw regression output)"
+    }
+  },
+  "environment": {
+    "python": "3.12.3",
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "scikit-learn": "1.9.1",
+    "lightgbm": "4.7.0"
+  },
+  "checks": {
+    "test_rmse_reproduced": 14.268477654939762,
+    "lime_refit_max_coef_diff": 1.3322676295501878e-14,
+    "shap_max_abs_reconstruction_error": 2.0115320964464445e-06,
+    "shap_deterministic_on_rerun": true,
+    "shap_baseline": 47.567021086760334,
+    "mean_prediction_all_training_rows": 47.53002604775207,
+    "lime_perturbations": {
+      "n_samples": 5000,
+      "contains_nan": 0,
+      "share_samples_with_a_negative_count": 0.4052,
+      "share_onehot_values_not_0_or_1": 0.9998,
+      "kernel_width": 6.046693311223912
+    },
+    "raw_row_with_nan_stops_lime": true
+  },
+  "weighted_vs_unweighted_r2_max_abs_difference": 0.008913317753298955,
+  "main_set": {
+    "n_rows": 30,
+    "lime_r2_weighted": {
+      "mean": 0.5991262985925877,
+      "median": 0.5989884559609189,
+      "min": 0.5926208571923426,
+      "max": 0.6054384894679014,
+      "n": 30
+    },
+    "lime_r2_unweighted": {
+      "mean": 0.6012767069546359,
+      "median": 0.6014293842867136,
+      "min": 0.5995694041452209,
+      "max": 0.6020665609823375,
+      "n": 30
+    },
+    "lime_share_r2_weighted_ge_0.7": 0.0,
+    "lime_share_r2_weighted_ge_0.5": 1.0,
+    "lime_abs_gap_minutes": {
+      "mean": 13.3185303906343,
+      "median": 13.233292231600604,
+      "min": 2.8751437795848744,
+      "max": 30.705103003274594,
+      "n": 30
+    },
+    "shap_abs_error": {
+      "mean": 1.0471391163946463e-06,
+      "median": 1.0577863296390433e-06,
+      "min": 1.9757351310545346e-09,
+      "max": 2.0115320964464445e-06,
+      "n": 30
+    },
+    "top3_agreement": {
+      "mean": 0.4444444444444444,
+      "median": 0.3333333333333333,
+      "min": 0.0,
+      "max": 0.6666666666666666,
+      "n": 30
+    },
+    "directional_agreement": {
+      "mean": 0.4482758620689655,
+      "median": 0.5,
+      "min": 0.0,
+      "max": 1.0,
+      "n": 29
+    },
+    "top3_agreement_mean": 0.4444444444444444,
+    "top3_overlap_counts": {
+      "0": 1,
+      "1": 18,
+      "2": 11,
+      "3": 0
+    },
+    "directional_agreement_mean_over_defined_rows": 0.4482758620689655,
+    "directional_undefined_rows": 1,
+    "directional_pooled": 0.425,
+    "n_shared_features_total": 40,
+    "rows_with_missing_dasher_values": 4,
+    "lime_distinct_top3_sets": 1,
+    "shap_distinct_top3_sets": 17,
+    "with_missing_dasher": {
+      "n_rows": 4,
+      "lime_r2_weighted_mean": 0.5978434443059109,
+      "top3_agreement_mean": 0.3333333333333333,
+      "directional_agreement_mean": 0.6666666666666666
+    },
+    "complete_rows": {
+      "n_rows": 26,
+      "lime_r2_weighted_mean": 0.5993236607905381,
+      "top3_agreement_mean": 0.46153846153846145,
+      "directional_agreement_mean": 0.4230769230769231
+    }
+  },
+  "stability_main_set": {
+    "top1_same_all_seeds_share": 1.0,
+    "top3_set_same_all_seeds_share": 0.0,
+    "top3_overlap_between_seeds_mean": 0.8466666666666668,
+    "top3_sign_stable_share_mean": 1.0,
+    "cv_top3_mean_of_means": 0.03066359315064019,
+    "cv_top3_median": 0.030212163825961237,
+    "cv_top1_median": 0.009394418816346513,
+    "r2_weighted_range_median": 0.012568838646509706,
+    "most_common_top1_feature": {
+      "orders_per_dasher": 30
+    }
+  },
+  "kernel_sensitivity_rows_not_in_evaluation_set": [
+    {
+      "setting": "default (global sampling)",
+      "kernel_width": 6.05,
+      "median_r2_weighted": 0.6004289599590883,
+      "median_r2_unweighted": 0.6016642023773056,
+      "median_abs_gap_minutes": 13.853927567327329,
+      "top3_overlap_between_two_seeds": 0.6666666666666667,
+      "top3_agreement_with_shap": 0.4666666666666666
+    },
+    {
+      "setting": "global sampling",
+      "kernel_width": 4.0,
+      "median_r2_weighted": 0.5990215599712156,
+      "median_r2_unweighted": 0.5994447954246349,
+      "median_abs_gap_minutes": 10.023448236597826,
+      "top3_overlap_between_two_seeds": 0.7333333333333334,
+      "top3_agreement_with_shap": 0.4666666666666666
+    },
+    {
+      "setting": "global sampling",
+      "kernel_width": 3.0,
+      "median_r2_weighted": 0.6217413114041528,
+      "median_r2_unweighted": 0.5751473045210709,
+      "median_abs_gap_minutes": 4.204284907970788,
+      "top3_overlap_between_two_seeds": 0.8333333333333334,
+      "top3_agreement_with_shap": 0.4333333333333333
+    },
+    {
+      "setting": "global sampling",
+      "kernel_width": 2.5,
+      "median_r2_weighted": 0.5988347314147922,
+      "median_r2_unweighted": 0.4645390856497009,
+      "median_abs_gap_minutes": 1.0547307288635288,
+      "top3_overlap_between_two_seeds": 0.9,
+      "top3_agreement_with_shap": 0.4
+    },
+    {
+      "setting": "sampled around the row",
+      "kernel_width": 6.05,
+      "median_r2_weighted": 0.5405501525667618,
+      "median_r2_unweighted": 0.5403781802393601,
+      "median_abs_gap_minutes": 16.490034867303788,
+      "top3_overlap_between_two_seeds": 0.9333333333333332,
+      "top3_agreement_with_shap": 0.4
+    },
+    {
+      "setting": "sampled around the row",
+      "kernel_width": 3.0,
+      "median_r2_weighted": 0.535918545396402,
+      "median_r2_unweighted": 0.5349017005514167,
+      "median_abs_gap_minutes": 16.03127456094754,
+      "top3_overlap_between_two_seeds": 0.9666666666666666,
+      "top3_agreement_with_shap": 0.4
+    }
+  ],
+  "case_studies": {
+    "agree": {
+      "rule": "among the rows with the highest top-3 agreement observed, the highest LIME weighted R2 (no row reaches R2 0.7, so 'high' is relative)",
+      "rank": 20,
+      "test_index": 190579,
+      "actual_minutes": 67.0,
+      "bb_pred": 65.32970473094846,
+      "lime_pred": 76.57754848336683,
+      "lime_r2_weighted": 0.6040303535840389,
+      "lime_r2_unweighted": 0.6011541789387722,
+      "shap_baseline": 47.567021086760334,
+      "top3_agreement": 0.6666666666666666,
+      "directional_agreement": 1.0,
+      "lime_top3": [
+        "orders_per_dasher",
+        "est_drive_minutes",
+        "order_protocol"
+      ],
+      "shap_top3": [
+        "orders_per_dasher",
+        "total_busy_dashers",
+        "est_drive_minutes"
+      ],
+      "missing_dasher": false,
+      "features": {
+        "total_items": 4.0,
+        "num_distinct_items": 3.0,
+        "subtotal_usd": 37.76,
+        "min_item_price_usd": 6.99,
+        "max_item_price_usd": 7.49,
+        "avg_item_price_usd": 9.44,
+        "total_onshift_dashers": 10.0,
+        "total_busy_dashers": 11.0,
+        "total_outstanding_orders": 18.0,
+        "orders_per_dasher": 1.8,
+        "est_order_place_minutes": 4.183333333333334,
+        "est_drive_minutes": 12.216666666666667,
+        "hour": 17.0,
+        "day_of_week": 5.0,
+        "market_id": 1.0,
+        "order_protocol": 5.0,
+        "store_primary_category": "asian"
+      },
+      "lime_weights": {
+        "total_items": 0.17434269014928383,
+        "num_distinct_items": 0.5462850137328448,
+        "subtotal_usd": 2.321247225237713,
+        "min_item_price_usd": 1.1426108054883282,
+        "max_item_price_usd": 0.7128946510617039,
+        "avg_item_price_usd": -1.2189416780309483,
+        "total_onshift_dashers": -0.8224332353016807,
+        "total_busy_dashers": -2.034887252056134,
+        "total_outstanding_orders": 2.024212739175322,
+        "orders_per_dasher": 5.893495466364509,
+        "est_order_place_minutes": 1.2729469893936052,
+        "est_drive_minutes": 5.4053551938904665,
+        "hour": -0.5609838660588066,
+        "day_of_week": 0.6610760113493814,
+        "market_id": 3.2636324579952847,
+        "order_protocol": 4.212629559639808,
+        "store_primary_category": 3.4000694338381736
+      },
+      "shap_values": {
+        "total_items": -0.17162622782911058,
+        "num_distinct_items": -0.17651364593341715,
+        "subtotal_usd": 0.500735678155681,
+        "min_item_price_usd": -0.4220813426562527,
+        "max_item_price_usd": -0.6538250222549541,
+        "avg_item_price_usd": 0.09532633953739424,
+        "total_onshift_dashers": -1.1156176811707554,
+        "total_busy_dashers": 5.40134183257079,
+        "total_outstanding_orders": -1.6559140698361152,
+        "orders_per_dasher": 9.114438014673622,
+        "est_order_place_minutes": -1.0164038765115402,
+        "est_drive_minutes": 5.217948983304697,
+        "hour": 1.401148885908835,
+        "day_of_week": -0.010717514116084204,
+        "market_id": 2.348309732912079,
+        "order_protocol": -0.68768362356312,
+        "store_primary_category": -0.4061824549231315
+      },
+      "figure": "report/figures/fig_case_agree.png"
+    },
+    "disagree": {
+      "rule": "lowest top-3 agreement, ties broken by lowest directional agreement (undefined counts as lowest), then by lowest LIME weighted R2",
+      "rank": 11,
+      "test_index": 98447,
+      "actual_minutes": 32.86666666666667,
+      "bb_pred": 47.547689668463306,
+      "lime_pred": 65.02837819576055,
+      "lime_r2_weighted": 0.5966600512664666,
+      "lime_r2_unweighted": 0.6014199236373173,
+      "shap_baseline": 47.567021086760334,
+      "top3_agreement": 0.0,
+      "directional_agreement": null,
+      "lime_top3": [
+        "orders_per_dasher",
+        "est_drive_minutes",
+        "order_protocol"
+      ],
+      "shap_top3": [
+        "total_outstanding_orders",
+        "hour",
+        "total_busy_dashers"
+      ],
+      "missing_dasher": true,
+      "features": {
+        "total_items": 6.0,
+        "num_distinct_items": 4.0,
+        "subtotal_usd": 43.2,
+        "min_item_price_usd": 1.75,
+        "max_item_price_usd": 13.95,
+        "avg_item_price_usd": 7.2,
+        "total_onshift_dashers": 0.0,
+        "total_busy_dashers": 0.0,
+        "total_outstanding_orders": 0.0,
+        "orders_per_dasher": null,
+        "est_order_place_minutes": 4.183333333333334,
+        "est_drive_minutes": null,
+        "hour": 13.0,
+        "day_of_week": 3.0,
+        "market_id": 1.0,
+        "order_protocol": 3.0,
+        "store_primary_category": "italian"
+      },
+      "lime_weights": {
+        "total_items": 0.1534046940299498,
+        "num_distinct_items": 0.5112150466968207,
+        "subtotal_usd": 2.262129935782598,
+        "min_item_price_usd": 1.1766114784170592,
+        "max_item_price_usd": 0.6893675477433889,
+        "avg_item_price_usd": -1.1301597504697645,
+        "total_onshift_dashers": -0.805405192265748,
+        "total_busy_dashers": -1.951407735478339,
+        "total_outstanding_orders": 2.028496845052287,
+        "orders_per_dasher": 5.755994168746847,
+        "est_order_place_minutes": 1.2332835307291414,
+        "est_drive_minutes": 5.362467183788517,
+        "hour": -0.6081520735321959,
+        "day_of_week": 0.6083554319663608,
+        "market_id": 3.3138144301713135,
+        "order_protocol": 4.36562530339898,
+        "store_primary_category": 3.58473468965162
+      },
+      "shap_values": {
+        "total_items": 0.032849562358896946,
+        "num_distinct_items": 0.8019660680882517,
+        "subtotal_usd": 1.951662419729313,
+        "min_item_price_usd": -0.6406377227689082,
+        "max_item_price_usd": 0.05771617271139985,
+        "avg_item_price_usd": 0.8365183442297129,
+        "total_onshift_dashers": 3.4355801151169,
+        "total_busy_dashers": 3.864717679664842,
+        "total_outstanding_orders": -5.582391084243864,
+        "orders_per_dasher": 0.414968961419363,
+        "est_order_place_minutes": -0.6550997461765655,
+        "est_drive_minutes": 0.09016184400680503,
+        "hour": -4.059583400936041,
+        "day_of_week": -1.8239869557636776,
+        "market_id": 1.6417477745146898,
+        "order_protocol": -0.4909767288231688,
+        "store_primary_category": 0.1054566781635076
+      },
+      "figure": "report/figures/fig_case_disagree.png"
+    },
+    "low_fidelity": {
+      "rule": "lowest LIME weighted R2 among the rows not already chosen",
+      "rank": 3,
+      "test_index": 141870,
+      "actual_minutes": 37.1,
+      "bb_pred": 34.94212007341777,
+      "lime_pred": 50.64414865048311,
+      "lime_r2_weighted": 0.5926208571923426,
+      "lime_r2_unweighted": 0.6015341749456415,
+      "shap_baseline": 47.567021086760334,
+      "top3_agreement": 0.6666666666666666,
+      "directional_agreement": 0.0,
+      "lime_top3": [
+        "orders_per_dasher",
+        "est_drive_minutes",
+        "order_protocol"
+      ],
+      "shap_top3": [
+        "est_drive_minutes",
+        "hour",
+        "orders_per_dasher"
+      ],
+      "missing_dasher": false,
+      "features": {
+        "total_items": 2.0,
+        "num_distinct_items": 2.0,
+        "subtotal_usd": 15.98,
+        "min_item_price_usd": 1.99,
+        "max_item_price_usd": 13.99,
+        "avg_item_price_usd": 7.99,
+        "total_onshift_dashers": 9.0,
+        "total_busy_dashers": 17.0,
+        "total_outstanding_orders": 9.0,
+        "orders_per_dasher": 1.0,
+        "est_order_place_minutes": 7.433333333333334,
+        "est_drive_minutes": 5.966666666666667,
+        "hour": 8.0,
+        "day_of_week": 5.0,
+        "market_id": 2.0,
+        "order_protocol": 1.0,
+        "store_primary_category": "breakfast"
+      },
+      "lime_weights": {
+        "total_items": 0.2206472052496845,
+        "num_distinct_items": 0.5613316572407979,
+        "subtotal_usd": 2.3455092788301863,
+        "min_item_price_usd": 1.1288894071204236,
+        "max_item_price_usd": 0.7110837105969678,
+        "avg_item_price_usd": -1.1287483070557829,
+        "total_onshift_dashers": -0.784841200057621,
+        "total_busy_dashers": -1.8563183358841426,
+        "total_outstanding_orders": 1.949535937019881,
+        "orders_per_dasher": 5.652446896875759,
+        "est_order_place_minutes": 1.2354939864878307,
+        "est_drive_minutes": 5.399934464179601,
+        "hour": -0.5358502361021148,
+        "day_of_week": 0.5387032886784103,
+        "market_id": 3.374721091910401,
+        "order_protocol": 4.341375908369593,
+        "store_primary_category": 3.7052477763728526
+      },
+      "shap_values": {
+        "total_items": 0.0375123599700164,
+        "num_distinct_items": -0.24879888246610063,
+        "subtotal_usd": -1.6073691965999606,
+        "min_item_price_usd": -0.30125053022307113,
+        "max_item_price_usd": 0.515830684578672,
+        "avg_item_price_usd": 0.2986506801630021,
+        "total_onshift_dashers": -1.55054755536234,
+        "total_busy_dashers": 1.5908708145357087,
+        "total_outstanding_orders": -0.41505357393034503,
+        "orders_per_dasher": -2.534827676897272,
+        "est_order_place_minutes": 1.9823705255730601,
+        "est_drive_minutes": -3.74524225644971,
+        "hour": -3.532244751383652,
+        "day_of_week": -0.796111121610651,
+        "market_id": -1.2247772810602329,
+        "order_protocol": -0.5774705091547448,
+        "store_primary_category": -0.5164429052318883
+      },
+      "figure": "report/figures/fig_case_low_fidelity.png"
+    },
+    "missing_dasher": {
+      "rule": "extra case: among rows whose dasher columns were missing (imputed), the one with the lowest LIME weighted R2",
+      "rank": 4,
+      "test_index": 67987,
+      "actual_minutes": 27.116666666666667,
+      "bb_pred": 42.103567446202526,
+      "lime_pred": 56.92749918689013,
+      "lime_r2_weighted": 0.5981098186107878,
+      "lime_r2_unweighted": 0.6014388449361099,
+      "shap_baseline": 47.567021086760334,
+      "top3_agreement": 0.3333333333333333,
+      "directional_agreement": 0.0,
+      "lime_top3": [
+        "orders_per_dasher",
+        "est_drive_minutes",
+        "order_protocol"
+      ],
+      "shap_top3": [
+        "hour",
+        "est_drive_minutes",
+        "store_primary_category"
+      ],
+      "missing_dasher": true,
+      "features": {
+        "total_items": 3.0,
+        "num_distinct_items": 3.0,
+        "subtotal_usd": 22.75,
+        "min_item_price_usd": 6.5,
+        "max_item_price_usd": 8.55,
+        "avg_item_price_usd": 7.583333333333333,
+        "total_onshift_dashers": null,
+        "total_busy_dashers": null,
+        "total_outstanding_orders": null,
+        "orders_per_dasher": null,
+        "est_order_place_minutes": 4.183333333333334,
+        "est_drive_minutes": 6.95,
+        "hour": 9.0,
+        "day_of_week": 2.0,
+        "market_id": 6.0,
+        "order_protocol": 2.0,
+        "store_primary_category": "breakfast"
+      },
+      "lime_weights": {
+        "total_items": 0.20599578528786203,
+        "num_distinct_items": 0.520866497307792,
+        "subtotal_usd": 2.3391711914802813,
+        "min_item_price_usd": 1.1762641640234086,
+        "max_item_price_usd": 0.7201966137401101,
+        "avg_item_price_usd": -1.1285905506624048,
+        "total_onshift_dashers": -0.7889919909317993,
+        "total_busy_dashers": -1.8958432293039393,
+        "total_outstanding_orders": 1.9429489837277476,
+        "orders_per_dasher": 5.719936382950851,
+        "est_order_place_minutes": 1.2304006667874285,
+        "est_drive_minutes": 5.383329414328645,
+        "hour": -0.5836050467431212,
+        "day_of_week": 0.5527045138036645,
+        "market_id": 3.364454079092746,
+        "order_protocol": 4.215707287528013,
+        "store_primary_category": 3.682203077009586
+      },
+      "shap_values": {
+        "total_items": -0.03695817193656694,
+        "num_distinct_items": -0.02099666212126613,
+        "subtotal_usd": -0.2640346999413887,
+        "min_item_price_usd": -0.4625969323488243,
+        "max_item_price_usd": -1.398281556551592,
+        "avg_item_price_usd": 0.7499315562934207,
+        "total_onshift_dashers": -0.0674254889441363,
+        "total_busy_dashers": 1.0616932024159178,
+        "total_outstanding_orders": -0.33516059664546627,
+        "orders_per_dasher": 0.49099721857684925,
+        "est_order_place_minutes": -0.9003939088656916,
+        "est_drive_minutes": -1.4775181376594992,
+        "hour": -1.8099310292254305,
+        "day_of_week": -0.2308191659065633,
+        "market_id": 0.8520105473746953,
+        "order_protocol": -0.13795085262714196,
+        "store_primary_category": -1.4760183345834375
+      },
+      "figure": "report/figures/fig_case_missing_dasher.png"
+    }
+  },
+  "runtime_seconds": 61.7
+}
