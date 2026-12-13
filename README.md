@@ -4,7 +4,7 @@ Predicts DoorDash delivery time (in minutes) from order, dasher-supply and time 
 
 Course project: Introduction to Machine Learning, Project 2 (MLOps and Explainable ML).
 
-**Live app:** TODO: paste the Streamlit Community Cloud link here
+**Live app:** [(https://doordashdeliverytimeprediction.streamlit.app/)]
 
 ## Team
 
@@ -95,7 +95,7 @@ Example: `res = explain_both(row)`, then plot `res["lime"]["weights"]` and `res[
 ## Run the app
 
 ```bash
-streamlit run TODO_app_file.py
+streamlit run app.py
 ```
 
 The app loads the saved model from `artifacts/` and never retrains.
