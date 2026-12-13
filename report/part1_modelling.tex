@@ -1,0 +1,191 @@
+\newpage
+\section{Modelling workflow}
+This section covers the problem, the dataset, preprocessing, the model experiments, hyperparameter selection, the final predictive performance and the accuracy versus interpretability discussion. The explainability findings and the application are reported in their own sections.
+
+\subsection{Problem description}
+
+We predict how many minutes a DoorDash order takes from the moment it is created to the moment it is delivered. This is a regression problem on tabular data, where the inputs describe the order, the supply of dashers at that moment, DoorDash's own time estimates and the time of day.
+
+Explanations matter here because the estimate is shown to a customer and used by operations staff. A number such as ``53 minutes'' is more useful when it comes with the reasons: a busy hour, many outstanding orders per dasher, or a long drive. We therefore compare an interpretable baseline with two black-box models, deploy the best black box, and explain each of its predictions with LIME and SHAP.
+
+\subsection{Dataset}
+
+The data is the public \href{https://www.kaggle.com/datasets/dharun4772/doordash-eta-prediction/data}{DoorDash ETA Prediction} dataset on Kaggle (\code{historical\_data.csv}). It has 197,428 orders and 16 raw columns, created between 21 January and 18 February 2015, which is about four weeks.
+
+The target is the delivery time in minutes: \code{actual\_delivery\_time} minus \code{created\_at}. Seven rows had no delivery time and were dropped.
+
+\hd{Features.} We remove the two timestamps (one builds the target) and the \code{store\_id} identifier. That leaves 13 raw input columns. Four derived features bring the model to 17 inputs, 14 numeric and 3 categorical:
+
+\begin{xltabular}{\textwidth}{@{}l Y Y@{}}
+\toprule
+\hd{Group} & \hd{Features} & \hd{Derived?} \\
+\midrule
+\endhead
+Order & \code{total\_items}, \code{num\_distinct\_items}, \code{subtotal\_usd}, \code{min\_item\_price\_usd}, \code{max\_item\_price\_usd} & Prices converted from cents to dollars \\
+Order & \code{avg\_item\_price\_usd} & Yes: subtotal divided by total items \\
+Dasher supply & \code{total\_onshift\_dashers}, \code{total\_busy\_dashers}, \code{total\_outstanding\_orders} & No \\
+Dasher supply & \code{orders\_per\_dasher} & Yes: outstanding orders divided by dashers on shift \\
+DoorDash estimates & \code{est\_order\_place\_minutes}, \code{est\_drive\_minutes} & Converted from seconds to minutes \\
+Time (US Pacific) & \code{hour}, \code{day\_of\_week} & Yes: from \code{created\_at} \\
+Categorical & \code{market\_id}, \code{order\_protocol}, \code{store\_primary\_category} & No \\
+\bottomrule
+\end{xltabular}
+
+After the split and cleaning, the model is trained on 157,823 rows and evaluated on 39,460 held-out test rows.
+
+\subsection{Exploration and preprocessing}
+
+Exploration found five things that shaped the cleaning: the target has a long right tail, some counts and prices are impossible, dasher columns are missing in clusters, store categories are very uneven, and the data covers only four weeks.
+
+Once extreme values are removed, the delivery time has a median of 44.3 minutes and a mean of 47.5 minutes, with a long right tail (Figure~\ref{fig:target}). Some recorded times are clearly errors: the longest in the training data is 141,948 minutes, about 99 days.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.75\linewidth]{eda_target.png}
+\caption{Delivery time in the training set (orders up to 180 minutes). The 113 orders above 180 minutes were removed.}\label{fig:target}
+\end{figure}
+
+\hd{Order of operations.} We split first, with 80\% training and 20\% test at \code{random\_state=42}, then fitted everything that learns from data on the training set only. The median imputer sits inside the cross-validated pipeline, so each fold learns its medians from its own training part. The category lists used for encoding are also fitted on the training rows. The test set is touched once, at the end, so no information leaks from it into preprocessing or tuning. The 180-minute rule is a fixed cleaning rule and not something learned from the data. It was applied to both parts, so the test scores describe orders delivered within 180 minutes.
+
+\begin{xltabular}{\textwidth}{@{}l Y Y@{}}
+\toprule
+\hd{Decision} & \hd{Choice} & \hd{Reason} \\
+\midrule
+\endhead
+Long right tail & Dropped rows above 180 minutes (113 training rows, 0.07\%, and 25 test rows, 0.06\%) & Extreme delays are rare and dominate a squared-error fit. \\
+Very short times & Kept (2 rows under 5 minutes) & Too few rows to matter. \\
+Impossible values & Negative counts, negative minimum price, and minimum price above maximum price set to missing & They contradict the data dictionary, so they are treated as unknown. \\
+Missing values & Median imputation inside the pipeline & Learned from training folds only. \\
+Zero-value rows & Kept 135 rows with a zero subtotal and 6 with a zero drive estimate & Too few to matter and no clear reason they are wrong. \\
+Orders per dasher & Undefined (missing) when no dashers are on shift or the count is missing; 16,012 training rows & Avoids dividing by zero; the imputer fills it. \\
+Time zone & Hour and weekday computed in US Pacific time & Timestamps are stored in UTC, so raw hours would not match mealtimes. \\
+Rare store categories & Categories with fewer than 500 training rows grouped as \code{rare\_other}; unseen values map to \code{unknown\_category} & We compared thresholds of 100, 500, 1000 and 2000. 500 keeps most categories while grouping a small share of rows. \\
+Categorical encoding & One-hot encoding, giving 65 encoded columns & The category spec is saved so the app encodes inputs in the same way. \\
+Scaling & Standardization for Ridge only & Tree models do not need it. \\
+\bottomrule
+\end{xltabular}
+
+Dasher columns are missing mostly in market 6 (95.6\% of its rows), and busy dashers exceed on-shift dashers in about 20\% of rows, which contradicts the data dictionary. We kept these rows and report the issue as a limitation.
+
+\subsection{Models}
+
+We compare one interpretable baseline with two black-box models. Each is a pipeline that starts with the median imputer, so missing values are handled inside cross-validation.
+
+\begin{xltabular}{\textwidth}{@{}l l Y Y@{}}
+\toprule
+\hd{Model} & \hd{Role} & \hd{Fixed settings} & \hd{Why it is included} \\
+\midrule
+\endhead
+Ridge regression & Interpretable baseline & Standardized inputs & A linear model whose coefficients can be read directly; the penalty guards against correlated inputs. \\
+Random Forest & Black box & 100 trees, unlimited depth & Averages many deep trees and handles non-linear effects and interactions. \\
+LightGBM & Black box & Learning rate 0.05, subsample 0.8 & Gradient boosting, which fits each tree to the errors of the previous ones. \\
+\bottomrule
+\end{xltabular}
+
+The three are black boxes to different degrees. Ridge is transparent by design. Random Forest and LightGBM combine hundreds of trees, so no single coefficient says what a feature does, which is why they need LIME and SHAP.
+
+\subsection{Tuning and experiment records}
+
+LightGBM had the lowest cross-validated error, and we chose it as the final model on that evidence alone. Each model was tuned with a grid search and 10-fold cross-validation (shuffled \code{KFold}, \code{random\_state=42}) on the 157,823 training rows. Plain \code{KFold} is used rather than a stratified version because the target is continuous. Every candidate was scored on RMSE, MAE and $R^2$, and the best was chosen by RMSE.
+
+{\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{xltabular}{\textwidth}{@{}l Y c Y c c c@{}}
+\toprule
+\hd{Model} & \hd{Grid searched} & \hd{Tried} & \hd{Best settings} & \hd{CV RMSE} & \hd{CV MAE} & \hd{CV $R^2$} \\
+\midrule
+\endhead
+Ridge & alpha from 0.01 to 100,000 (8 values) & 8 & alpha 0.01 to 100 all tied & $15.46 \pm 0.17$ & 11.31 & 0.267 \\
+Random Forest & \code{max\_features} \{0.33, 0.5\} $\times$ \code{min\_samples\_leaf} \{20, 50\} & 4 & \code{max\_features} 0.5, \code{min\_samples\_leaf} 20 & $14.80 \pm 0.17$ & 10.83 & 0.328 \\
+LightGBM & \code{num\_leaves} \{15, 31, 63\} $\times$ \code{min\_child\_samples} \{20, 100\} $\times$ \code{n\_estimators} \{300, 800\} & 12 & \code{num\_leaves} 63, \code{min\_child\_samples} 20, \code{n\_estimators} 800 & $14.30 \pm 0.15$ & 10.42 & 0.373 \\
+\bottomrule
+\end{xltabular}}
+
+\vspace{-4pt}
+Errors are in minutes, with the standard deviation across folds after the $\pm$ sign.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\linewidth]{model_comparison.png}
+\caption{Cross-validated RMSE of the three models, with the standard deviation across the ten folds.}\label{fig:models}
+\end{figure}
+
+\hd{Reading the grids.}
+\begin{itemize}
+  \item Ridge scored the same for every alpha up to 100, which suggests its weak fit comes from non-linear structure and noise and not from overfitting.
+  \item For Random Forest, a smaller leaf (20) beat a larger one (50). The value of \code{max\_features} made no difference (14.795 against 14.797).
+  \item For LightGBM, \code{min\_child\_samples} of 20 and 100 made almost no difference, and the best settings were the largest values of \code{num\_leaves} and \code{n\_estimators} in the grid. The top LightGBM settings (14.30 to 14.34) are effectively tied.
+  \item The best settings of Random Forest and LightGBM lie at the edge of their grids, so a wider search might gain a few tenths of a minute. We did not search further, because the three model families already land within 1.2 minutes of each other, which points to a limit in the data and not in the tuning.
+  \item The number of trees was tuned as \code{n\_estimators} in the grid rather than by early stopping.
+\end{itemize}
+
+\hd{Records.} All 24 tested settings are in \code{experiments/cv\_results.csv}, each model's best setting is in \code{experiments/best\_<model>.json}, and \code{notebooks/02\_models.ipynb} loads and plots them.
+
+\subsection{Final model and test performance}
+
+The final model predicts the test set with an RMSE of 14.27 minutes and an $R^2$ of 0.370, which matches its cross-validated score. We refit LightGBM with the chosen settings on all 157,823 training rows (\code{num\_leaves=63}, \code{min\_child\_samples=20}, \code{n\_estimators=800}, \code{learning\_rate=0.05}) and scored the held-out test set once.
+
+\begin{center}
+\begin{tabular}{@{}l r r r r@{}}
+\toprule
+\hd{Set} & \hd{Rows} & \hd{RMSE (min)} & \hd{MAE (min)} & \hd{$R^2$} \\
+\midrule
+10-fold cross-validation & 157,823 & 14.30 & 10.42 & 0.373 \\
+Held-out test set & 39,460 & 14.27 & 10.37 & 0.370 \\
+Training set & 157,823 & 12.70 & 9.36 & 0.506 \\
+Always predict the training mean & 39,460 & 17.98 & & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\hd{What this shows.}
+\begin{itemize}
+  \item The test score agrees with cross-validation to within 0.03 minutes, so the cross-validated estimate was reliable and no information leaked from the test set into tuning.
+  \item The model removes about a fifth of the error of a constant prediction (14.27 against 17.98).
+  \item The training error is 1.6 minutes lower than the test error. This is a mild overfitting gap, and cross-validation already reflected it.
+  \item Predictions are off by about 10 minutes on average, and the model explains about 37\% of the variance in delivery time. The data has no traffic, weather or restaurant-load information, and all three model families score within 1.2 minutes of each other, so this is probably close to what these features allow.
+\end{itemize}
+
+\subsection{Accuracy versus interpretability}
+
+The gain from the black box is real but modest, and we judge it worth the loss of built-in interpretability only because SHAP explains the final model exactly. LightGBM improves on the Ridge baseline by 1.16 minutes of RMSE (about 7.5\%), 0.9 minutes of MAE and 0.106 of $R^2$ (0.373 against 0.267), and the difference is larger than the fold-to-fold spread of about 0.15 minutes.
+
+\hd{The case for the black box.}
+\begin{itemize}
+  \item The gain is larger than the fold-to-fold spread and carries over to the test set.
+  \item Delivery time probably depends on interactions, such as busy hours combined with few dashers, that a linear model cannot represent. The flat Ridge results are consistent with this.
+  \item TreeSHAP reconstructs every prediction of the LightGBM model, with an absolute error of about one millionth of a minute over our 30 evaluation orders. The explanations of the black box are therefore faithful.
+\end{itemize}
+
+\hd{The case for the baseline.}
+\begin{itemize}
+  \item Ridge's coefficients can be read directly, with no explanation method and no sampling.
+  \item A difference of 1.2 minutes on an average error of 10 to 15 minutes may not change any decision for a customer.
+  \item LIME's local surrogate is only moderately faithful here (an average $R^2$ of about 0.60), so part of the explanation of the black box is approximate, not exact.
+\end{itemize}
+
+\hd{What the baseline's coefficients show.} Figure~\ref{fig:ridge} shows the ten largest coefficients of the Ridge model, fitted on the training set with standardized inputs, so each is the change in delivery time in minutes for one standard deviation of the column. The largest are total outstanding orders ($+11.6$), total on-shift dashers ($-6.0$), estimated drive time ($+4.3$) and total busy dashers ($-3.8$). The signs are plausible: more outstanding orders and a longer drive lengthen the delivery, and more dashers on shift shorten it.
+
+They must be read with care, however. The three dasher-supply columns are strongly correlated with one another (0.93 to 0.94), so Ridge shares one underlying effect between them, and a single coefficient says little on its own. Built-in interpretability therefore has limits too. The ranking also differs from the SHAP ranking of the LightGBM model, which puts orders per dasher, estimated drive time and hour at the top. Hour has a small Ridge coefficient ($+0.6$), which may reflect a non-linear effect of the time of day that a linear model cannot capture.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\linewidth]{ridge_coefficients.png}
+\caption{The ten largest coefficients of the Ridge baseline (minutes per standard deviation of the column).}\label{fig:ridge}
+\end{figure}
+
+\hd{Our judgment.} Both models are weak predictors, because the data lacks traffic and weather information. The black box earns its place because the gain is larger than the noise between folds and carries over to the test set, and because SHAP is exact. We would use the baseline instead where a user must be able to audit the model without any explanation tool, or where a 7\% improvement does not change the outcome. LIME should be treated as a rough guide, and SHAP as the more reliable of the two methods.
+
+\subsection{Limitations}
+
+The main limit is that the model only moderately predicts delivery time: it is off by about 10 minutes on average and explains about 37\% of the variance.
+
+\begin{itemize}
+  \item \hd{Missing information.} The data has no traffic, weather, restaurant preparation load or exact route, which are likely the largest drivers of the remaining error. Three different model families land within 1.2 minutes of each other, which suggests the ceiling comes from the features and not from tuning.
+  \item \hd{Four weeks of 2015.} The data covers 21 January to 18 February 2015, so the model may not hold in other seasons, years or markets, and its estimates would need refreshing on current data before real use.
+  \item \hd{Random split.} The training and test rows come from the same four weeks, so the test score measures performance on similar days and not on a future period.
+  \item \hd{Data quality.} Dasher columns are missing mostly in market 6 (95.6\% of its rows), and busy dashers exceed on-shift dashers in about 20\% of rows, which contradicts the data dictionary. Missing values are filled by the median, so predictions for those orders rest partly on an assumption.
+  \item \hd{Test population.} The 180-minute rule also removed 25 test orders (0.06\%), so the test score describes orders delivered within 180 minutes. The model has not been evaluated on the rare, extremely long deliveries.
+  \item \hd{Search not exhaustive.} The best Random Forest and LightGBM settings lie at the edge of their grids, so a wider search might gain a few tenths of a minute.
+  \item \hd{Explanations are not causal.} LIME and SHAP describe what the model relies on, not what causes a delay. LIME's fidelity is moderate, as covered in the explainability section.
+\end{itemize}
+

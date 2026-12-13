@@ -10,9 +10,9 @@ Course project: Introduction to Machine Learning, Project 2 (MLOps and Explainab
 
 | Member | Role |
 | --- | --- |
-| Huzaifa Iqbal (Person A) | Data, preprocessing and models |
-| Daniyaal Bokhari (Person B) | LIME and SHAP explanations |
-| Syeda Fatima Batool (Person C) | Streamlit app and deployment |
+| Huzaifa Iqbal | Data, preprocessing and models |
+| Daniyaal Bokhari | LIME and SHAP explanations |
+| Syeda Fatima Batool | Streamlit app and deployment |
 
 ## Data
 
@@ -20,7 +20,7 @@ Course project: Introduction to Machine Learning, Project 2 (MLOps and Explainab
 - **Size:** about 197,000 orders from 21 January to 18 February 2015.
 - **Target:** delivery time in minutes (delivery timestamp minus order creation timestamp).
 - **Features:** 17 inputs (14 numeric, 3 categorical): item counts and prices, dasher and order load, estimated order-place and drive times, hour and day of week (US Pacific time), market, order protocol and store category.
-- The CSV is expected at `data/historical_data.csv`.
+- The CSV is expected at `data/historical_data.csv`. It is not committed to the repository (`data/` is ignored), so download it from the Kaggle page above.
 
 ## Results
 
@@ -51,11 +51,12 @@ src/
 artifacts/             saved model, category spec, input schema, explainer and context files
 experiments/           cross-validation log, best settings, test result
 notebooks/             EDA, models, explanations
+report/                the final report (LaTeX source in main.tex and part*.tex, compiled report.pdf) and its figures
 ```
 
 ## Setup
 
-Python 3.11 or newer is required (the pinned packages do not install on older versions). The project was developed and tested with Python 3.14.
+Python 3.11 or newer is required (the pinned packages do not install on older versions). The project was developed and tested with Python 3.12.
 
 ```bash
 git clone https://github.com/huzaifai005/Door-dash-delivery-time-prediction-
@@ -82,7 +83,7 @@ python -m src.make_context_stats
 python -m src.run_explanations
 ```
 
-`run_experiments` writes `experiments/cv_results.csv` and `experiments/best_<model>.json`. `finalize` writes the files in `artifacts/`. `evaluate_test` refuses to run twice so the test set is not reused for tuning. `make_explainer_artifacts` writes `artifacts/explainer_artifacts.joblib` (LIME's training mean and standard deviation, and a 500-row SHAP background sample). `make_context_stats` writes `artifacts/context_stats.json` (average delivery time by hour and by day, and the median of each numeric input, from the training rows only), which the app uses to put an order in context. `run_explanations` only explains rows with the frozen model (about 2 minutes) and writes `experiments/explanations/` and `report/figures/`.
+`run_experiments` writes `experiments/cv_results.csv` and `experiments/best_<model>.json`. `finalize` writes the files in `artifacts/`. `evaluate_test` refuses to run twice so the test set is not reused for tuning. `make_explainer_artifacts` writes `artifacts/explainer_artifacts.joblib` (LIME's training mean and standard deviation, and a 500-row SHAP background sample). `make_context_stats` writes `artifacts/context_stats.json` (average delivery time by hour and by day, and the median of each numeric input, from the training rows only), which the app uses to put an order in context. `run_explanations` only explains rows with the frozen model (about a minute) and writes `experiments/explanations/` and `report/figures/`.
 
 ## Explainability interface
 
@@ -113,4 +114,4 @@ The app loads the saved model from `artifacts/` and never retrains. It is deploy
 
 ## AI tools declaration
 
-Claude (Anthropic) was used for planning the project structure and for writing and debugging code. All modelling choices were checked against the course notes, and the team is responsible for the results and the report.
+Claude (Anthropic) was used for planning the project structure and for writing and debugging code. All modelling choices were checked against the DataCamp End-to-End Machine Learning course, and the team is responsible for the results and the report.

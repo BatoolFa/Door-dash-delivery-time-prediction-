@@ -6,3 +6,16 @@ venv/
 .env
 .DS_Store
 *:Zone.Identifier
+
+# raw data is downloaded from Kaggle, not committed
+data/*
+!data/README.md
+
+# LaTeX build files (report/report.pdf is the committed copy)
+report/*.aux
+report/*.log
+report/*.out
+report/*.toc
+report/*.fls
+report/*.fdb_latexmk
+report/main.pdf

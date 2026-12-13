@@ -1,0 +1,242 @@
+\section{Explainability findings}
+This section reports how we explain the final LightGBM model with LIME and SHAP, how well the two explanations hold up on 30 test observations, and how the same code feeds the application. The model is the frozen pipeline described in the modelling section (median imputer, then LightGBM; test RMSE 14.27 minutes, $R^2$ 0.370), and nothing was retrained or tuned to improve an explanation. Every number below is read from \code{experiments/explanations/summary.json} and the CSV files next to it, and the figures are in \code{report/figures/}.
+
+\hd{Main findings.}
+\begin{itemize}
+  \item \hd{SHAP is exact and the more informative method here.} Baseline plus the sum of the SHAP values reproduces the prediction to within 2.0e-06 minutes on every one of the 30 rows, and the top-3 features change from row to row (17 different top-3 lists).
+  \item \hd{LIME fidelity is moderate.} The kernel-weighted local $R^2$ is 0.599 on average (range 0.593 to 0.605), below the 0.7 level we use as the threshold for trusting an explanation. It is nearly the same for every row.
+  \item \hd{LIME gives the same top-3 list for every row} (\code{orders\_per\_dasher}, \code{est\_drive\_minutes}, \code{order\_protocol}), so it behaves like a global approximation of the model.
+  \item \hd{The two methods agree only partly:} mean top-3 agreement 0.444 and mean directional agreement 0.448. Part of the sign disagreement is expected, because a LIME weight is a slope and a SHAP value is a contribution.
+  \item \hd{LIME is stable across seeds at the top} (same first feature in all 30 rows, no sign changes) but its third and fourth features swap places.
+  \item Our judgement is the one in the modelling section: use SHAP as the primary explanation and LIME as a rough second opinion.
+\end{itemize}
+
+\subsection{What is explained}
+
+\begin{itemize}
+  \item \hd{Same output, in minutes.} Both methods explain the delivery time in minutes, which is the raw regression output of the saved pipeline. There is no probability or log-odds scale, so SHAP values and the baseline are directly in minutes.
+  \item \hd{Same 17 features as the app.} The model uses 65 encoded columns (the 14 numeric features plus the one-hot columns of \code{market\_id}, \code{order\_protocol} and \code{store\_primary\_category}). We explain the 65 columns and then add up the LIME weights, and separately the SHAP values, over the columns of each categorical feature using \code{encoded\_to\_original}. Without this step the top features would be single category columns. Everything reported below is on the 17 original features, the same 17 the app passes to the model (the user types 15 of them; average item price and orders per dasher are calculated by the app).
+  \item \hd{Evaluation rows.} The brief asks for 30 randomly selected held-out observations. We take the first 30 rows of a random permutation of the 39,460 test rows (seed 42). ``Row $k$'' below is the $k$-th of these 30, counted from 0; \code{eval\_rows.csv} gives the matching index in the test set.
+  \item \hd{Missing values.} Some rows have missing dasher counts (4 of the 30 rows). The pipeline's median imputer is its first step, so the model treats a missing value as the training median. LIME stops with the error ``Input contains NaN'' on a raw row, and its perturbed samples never contain missing values. We therefore give both methods the imputed row, which gives exactly the same prediction as the raw row, and the app lists the inputs that were replaced.
+\end{itemize}
+
+\subsection{Implementation}
+
+\begin{xltabular}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.4cm} Y@{}}
+\toprule
+\hd{Step} & \hd{What we did} \\
+\midrule
+\endhead
+LIME algorithm & Perturb around the row, query the black box, fit a linear model, check the local $R^2$. The prediction function passed to LIME is the whole pipeline, so missing values are handled as in the app. \\
+LIME samples and weights & Samples are drawn from the training distribution (mean and standard deviation of the 65 columns) and weighted by a Gaussian kernel that decays with distance from the row. Kernel width $0.75\sqrt{65} = 6.05$, the package default. \\
+LIME fidelity & Local $R^2$ of the surrogate against the black box, kernel-weighted as the brief requires. The unweighted $R^2$, which counts every sample equally, is reported alongside. Below 0.7 we do not trust the explanation. \\
+LIME stability & Five random seeds on the same row: coefficient of variation, sign changes, changes in the rank of the top features. \\
+LIME limits and zone size & Compare several kernel widths and a sampling zone around the row, and report if no radius gives both a high local $R^2$ and stable runs. \\
+SHAP & TreeSHAP on the LightGBM step, interventional, with a 500-row background of imputed training rows. The baseline is the average prediction over the background. \\
+SHAP check & Baseline plus the sum of the SHAP values must equal the prediction (local accuracy); the difference is the absolute reconstruction error. \\
+Global summary & Mean absolute SHAP value over the evaluation rows. \\
+LIME versus SHAP & A weight is a slope and a SHAP value is a contribution relative to the baseline, so signs can differ without either being wrong. \\
+\bottomrule
+\end{xltabular}
+
+\hd{Agreement measures (as defined in the brief).} For each row we rank the 17 features by absolute LIME weight and by absolute SHAP value, and take the top 3 of each. Top-3 agreement is the number of features in both lists divided by 3. Directional agreement is the share of those shared features for which the LIME weight and the SHAP value have the same sign; it is undefined when no feature is shared. The ranking is done within each method, so the different units of the two methods (minutes per standard deviation, and minutes) do not matter.
+
+Settings that are package defaults or our own choice: 5000 perturbed samples (the \code{lime} default); continuous, not discretized, features so that the surrogate is linear in the feature values, which makes a LIME weight ``minutes per +1 standard deviation of the column''; a ridge penalty on the surrogate (the \code{lime} default); and the 500-row SHAP background. The LIME runs use seed 0 unless stated.
+
+\subsection{Results over the 30 test observations}
+
+\begin{center}
+\begin{tabular}{@{}l r r r r@{}}
+\toprule
+\hd{Quantity} & \hd{Mean} & \hd{Median} & \hd{Min} & \hd{Max} \\
+\midrule
+LIME fidelity, weighted $R^2$ & 0.599 & 0.599 & 0.593 & 0.605 \\
+LIME fidelity, equal-weights $R^2$ & 0.601 & 0.601 & 0.600 & 0.602 \\
+SHAP absolute reconstruction error (minutes) & 1.0e-06 & 1.1e-06 & 2.0e-09 & 2.0e-06 \\
+Top-3 feature agreement & 0.444 & 0.333 & 0.000 & 0.667 \\
+Directional agreement (29 rows with a shared feature) & 0.448 & 0.500 & 0.000 & 1.000 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+  \item No row reaches a LIME $R^2$ of 0.7. The surrogate's prediction at the row differs from the black box's by a median of 13.2 minutes (mean 13.3, maximum 30.7). The weighted and unweighted $R^2$ differ by at most 0.009 on any row, so the choice of convention does not matter here.
+  \item Rows sharing 0, 1, 2 and 3 features between the two top-3 lists: 1/18/11/0 rows. Pooled over all 40 shared features, directional agreement is 0.425. Directional agreement is undefined for 1 row, whose lists share no feature.
+  \item The SHAP baseline is 47.57 minutes, close to the average prediction over all training rows (47.53 minutes). The output scale is minutes for both methods.
+  \item Over the 30 rows there is 1 distinct LIME top-3 list and 17 distinct SHAP top-3 lists. Averaged over the rows, the features with the largest mean absolute SHAP value are \code{orders\_per\_dasher} (4.1 min), \code{est\_drive\_minutes} (3.4 min), \code{hour} (3.2 min), \code{total\_busy\_dashers} (2.5 min) (Figure~\ref{fig:shapglobal}).
+\end{itemize}
+
+\hd{Reading the results.} SHAP reconstructs every prediction and gives different explanations for different rows. LIME's fidelity of about 0.60 is moderate, so it should be used with caution, and its top-3 list never changes. This is the pattern that a sampling zone that is too large produces: stable coefficients, a low local $R^2$, and an explanation that looks like a global surrogate. This is also why the two methods agree on only about 44\% of the top-3 slots: LIME's fixed list matches SHAP's row-specific list only when the row happens to be driven by the same features.
+
+\hd{Kernel-width and zone check} (10 rows that are not in the evaluation set). We varied the kernel width and, in the last two lines, drew the samples inside a zone around the row instead of from the whole training distribution.
+
+{\small\setlength{\tabcolsep}{4pt}
+\begin{xltabular}{\textwidth}{@{}Y >{\centering\arraybackslash}p{1.65cm} >{\centering\arraybackslash}p{1.65cm} >{\centering\arraybackslash}p{1.65cm} >{\centering\arraybackslash}p{1.65cm} >{\centering\arraybackslash}p{1.65cm} >{\centering\arraybackslash}p{1.65cm}@{}}
+\toprule
+\hd{Sampling} & \hd{Kernel width} & \hd{Median $R^2$ weighted} & \hd{Median $R^2$ equal weights} & \hd{Median gap to black box (min)} & \hd{Top-3 overlap, 2 seeds} & \hd{Top-3 agreement with SHAP} \\
+\midrule
+\endhead
+default (global sampling) & 6.05 & 0.60 & 0.60 & 13.9 & 0.67 & 0.47 \\
+global sampling & 4.00 & 0.60 & 0.60 & 10.0 & 0.73 & 0.47 \\
+global sampling & 3.00 & 0.62 & 0.58 & 4.2 & 0.83 & 0.43 \\
+global sampling & 2.50 & 0.60 & 0.46 & 1.1 & 0.90 & 0.40 \\
+sampled around the row & 6.05 & 0.54 & 0.54 & 16.5 & 0.93 & 0.40 \\
+sampled around the row & 3.00 & 0.54 & 0.53 & 16.0 & 0.97 & 0.40 \\
+\bottomrule
+\end{xltabular}}
+
+No setting reaches 0.7. Narrowing the kernel leaves the kernel-weighted $R^2$ at about 0.60 to 0.62 but lowers the equal-weights $R^2$ (from 0.60 at the default width to 0.46 at width 2.5), and sampling inside a zone around the row gives about 0.54. If no radius gives both a high local $R^2$ and stable runs, a linear local model is not adequate here, and we report it that way. We therefore keep the package default as the main setting, which matches the brief's ``weighted $R^2$'', and report LIME as having moderate fidelity instead of tuning it to look better.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/fig_lime_fidelity.png}
+\caption{LIME local fidelity for each of the 30 evaluation rows (kernel-weighted and equal-weight $R^2$). Every row lies above 0.5 and below 0.7.}\label{fig:limefid}
+\end{figure}
+
+\subsection{Seed stability for one observation (row 20)}
+
+The brief asks for LIME with five random seeds on one observation. We use the row of Case 1 below. Grouped LIME weights (minutes per +1 SD) under seeds 0 to 4:
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/fig_agreement.png}
+\caption{Agreement between LIME and SHAP: number of rows by shared top-3 features (left) and shared top-3 features with the same or the opposite sign (right).}\label{fig:agreement}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.8\linewidth]{figures/fig_shap_global_bar.png}
+\caption{Mean absolute SHAP value over the 30 evaluation rows for the 17 original features, in minutes.}\label{fig:shapglobal}
+\end{figure}
+
+\begin{center}
+\begin{tabular}{@{}l r r r r r@{}}
+\toprule
+\hd{Feature} & \hd{Seed 0} & \hd{Seed 1} & \hd{Seed 2} & \hd{Seed 3} & \hd{Seed 4} \\
+\midrule
+\code{orders\_per\_dasher} & +5.89 & +5.70 & +5.68 & +5.76 & +5.75 \\
+\code{est\_drive\_minutes} & +5.41 & +5.40 & +5.42 & +5.47 & +5.48 \\
+\code{market\_id} & +3.26 & +4.21 & +4.23 & +4.11 & +4.05 \\
+\code{order\_protocol} & +4.21 & +3.79 & +3.41 & +3.78 & +3.94 \\
+\code{subtotal\_usd} & +2.32 & +2.52 & +2.32 & +2.46 & +2.17 \\
+\code{store\_primary\_category} & +3.40 & +1.68 & +2.69 & +1.61 & +2.03 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The two largest features, \code{orders\_per\_dasher} and \code{est\_drive\_minutes}, are first and second under all five seeds, with the same sign and a coefficient of variation of 1.5\% and 0.7\%. The third place is not stable: \code{order\_protocol} under seed 0 and \code{market\_id} under the other seeds (weights about 3.3 to 4.2), and \code{store\_primary\_category} varies the most (about 1.6 to 3.4). Across all 30 rows: the first feature is the same under all seeds in 100\% of rows, the signs of the top-3 weights never change, and the median coefficient of variation of the top-3 weights is 3.0\%. The top-3 list, however, is identical under all five seeds in none of the rows (mean overlap between two seeds 0.85), because the third and fourth features have similar weights. LIME is therefore stable in what matters most and unstable in the order of the weaker features, so we read only its top two features with confidence.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/fig_lime_stability.png}
+\caption{LIME weights of evaluation row 20 under five random seeds, for the eight largest features.}\label{fig:stability}
+\end{figure}
+
+\subsection{Case analysis}
+
+The rows are chosen by the rules below, which are stored with each case in \code{summary.json}. Case 1 is the row with the highest weighted $R^2$ among the rows with the best top-3 agreement observed (2 of 3). Case 2 is the row with the lowest weighted $R^2$. Case 3 is the row with the lowest top-3 agreement (ties broken by directional agreement, then by $R^2$). A fourth row, with missing dasher data, is added because the handoff flagged this as a risk.
+
+{\small\setlength{\tabcolsep}{4pt}
+\begin{xltabular}{\textwidth}{@{}Y >{\centering\arraybackslash}p{2.0cm} >{\centering\arraybackslash}p{1.65cm} >{\centering\arraybackslash}p{1.65cm} >{\centering\arraybackslash}p{1.65cm} >{\centering\arraybackslash}p{2.3cm}@{}}
+\toprule
+\hd{Case} & \hd{Row (test index)} & \hd{Actual / model (min)} & \hd{LIME $R^2$} & \hd{Top-3 agreement} & \hd{Directional agreement} \\
+\midrule
+\endhead
+1 high fidelity, agree & 20 (190,579) & 67.0 / 65.3 & 0.604 & 0.67 & 1.00 \\
+2 lowest fidelity & 3 (141,870) & 37.1 / 34.9 & 0.593 & 0.67 & 0.00 \\
+3 disagree & 11 (98,447) & 32.9 / 47.5 & 0.597 & 0.00 & n/a \\
+extra: missing dashers & 4 (67,987) & 27.1 / 42.1 & 0.598 & 0.33 & 0.00 \\
+\bottomrule
+\end{xltabular}}
+
+\begin{itemize}
+  \item \hd{Case 1: high LIME fidelity with strong agreement, row 20} (Figure~\ref{fig:case1}). No row reaches $R^2$ 0.7, so ``high'' means the highest $R^2$ (0.604) among the best-agreeing rows. Actual 67.0 min, model 65.3 min. \code{orders\_per\_dasher} (1.8) and \code{est\_drive\_minutes} (12.2) are above the training medians (1.2 and 9.1), so the positive LIME slopes (+5.9 and +5.4 min per SD) and the positive SHAP contributions (+9.1 and +5.2 min) point the same way, and the directional agreement is 1.0. The third feature differs: \code{total\_busy\_dashers} for SHAP (+5.4 min) and \code{order\_protocol} for LIME. LIME gives \code{total\_busy\_dashers} a negative weight ($-2.0$), while SHAP gives a positive contribution because the row's value (11) is far below the typical 34: the slope-versus-contribution difference described earlier, seen on a real row. This row is also one of those where busy dashers exceed on-shift dashers (11 against 10), the data issue described in the modelling section.
+  \item \hd{Case 2: lowest LIME fidelity, row 3} (Figure~\ref{fig:case2}). $R^2$ 0.593, but the $R^2$ of all 30 rows lies between 0.593 and 0.605, so this row is only 0.006 below the median. No row is genuinely low, and the differences are too small to attribute to a property of the row. LIME returns almost the same fit for every row, the pattern of an oversized sampling zone described earlier. The row does show the slope-versus-contribution point: both methods name \code{orders\_per\_dasher} and \code{est\_drive\_minutes}, and the LIME slopes (+5.7 and +5.4) are positive, but the row's values (1.0 and 6.0) are below the training medians (1.2 and 9.1), so SHAP gives them negative contributions ($-2.5$ and $-3.7$ min). The directional agreement is therefore 0 although the two methods name the same two features.
+  \item \hd{Case 3: substantial disagreement, row 11} (Figure~\ref{fig:case3}). Top-3 agreement 0 and directional agreement undefined. Actual 32.9 min, model 47.5 min, almost exactly the baseline: large contributions of opposite sign cancel. The row has zero dashers on shift, zero busy dashers and zero outstanding orders, so \code{orders\_per\_dasher} is undefined and \code{est\_drive\_minutes} is missing; both were imputed. SHAP's top 3 are \code{total\_outstanding\_orders} ($-5.6$ min; value 0 against a training median of 41), \code{hour} ($-4.1$ min) and \code{total\_busy\_dashers} (+3.9 min), and the first and third of these directly reflect the row's zero dasher counts. LIME returns its usual three. This is consistent with LIME describing the model around the typical training order (one neighbourhood, and samples that ignore how the columns relate), so it cannot reflect an unusual row. We did not test this explanation further.
+  \item \hd{Extra: missing dasher data, row 4} (Figure~\ref{fig:case4}). All three dasher count columns (on shift, busy, outstanding orders) are missing, and so is the derived \code{orders\_per\_dasher} (market 6, the market with the dasher-data gap); all four were imputed. LIME still ranks the imputed \code{orders\_per\_dasher} first (+5.7 min per SD), while SHAP's largest contributions are \code{hour} ($-1.8$), \code{est\_drive\_minutes} ($-1.5$) and \code{store\_primary\_category} ($-1.5$). Both methods explain the imputed values, so neither says that the data was missing; the app therefore lists the replaced inputs.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/fig_case_agree.png}
+\caption{Case 1: high LIME fidelity with the strongest agreement (row 20).}\label{fig:case1}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/fig_case_low_fidelity.png}
+\caption{Case 2: lowest LIME fidelity (row 3).}\label{fig:case2}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/fig_case_disagree.png}
+\caption{Case 3: substantial disagreement between LIME and SHAP (row 11).}\label{fig:case3}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/fig_case_missing_dasher.png}
+\caption{Extra case: all dasher count columns missing and imputed (row 4).}\label{fig:case4}
+\end{figure}
+
+\subsection{From the explanation code to the application}
+
+The application (see the application section) does not run any evaluation code. It imports \code{explain\_both} from \code{src/explain.py}, which takes the one-row table of 17 inputs that the form produces and returns everything the page shows. The function loads the frozen model, the category spec and a small file, \code{artifacts/explainer\_artifacts.joblib} (266 KB), once per process. That file holds the training mean and standard deviation of the 65 columns for LIME, the kernel width, and the 500-row SHAP background, so the app never reads the 19 MB data file and never retrains. It is created once with \code{python -m src.make\_explainer\_artifacts}. Once the files are loaded, one explanation takes about half a second; the first request after the server starts takes a few seconds because that is when the files are loaded.
+
+\begin{xltabular}{\textwidth}{@{}Y Y@{}}
+\toprule
+\hd{Item the brief asks the app to show} & \hd{Where it comes from} \\
+\midrule
+\endhead
+LIME explanation chart & \code{explain\_lime(row)["weights"]}, 17 grouped weights \\
+LIME diagnostics: fidelity $R^2$, black-box and surrogate prediction & \code{r2\_weighted} (the unweighted value is shown as a note), \code{bb\_pred}, \code{local\_pred} \\
+SHAP explanation chart & \code{explain\_shap(row)["values"]}, 17 grouped values in minutes \\
+SHAP diagnostics: baseline, reconstructed output, absolute error, scale & \code{baseline}, \code{reconstructed}, \code{abs\_error}, \code{scale} (minutes) \\
+Top-3 and directional agreement & \code{top3\_agreement}, \code{directional\_agreement} (shown as n/a if no feature is shared), \code{shared\_top3} \\
+Inputs replaced by the imputer & \code{imputed\_inputs} \\
+\bottomrule
+\end{xltabular}
+
+\hd{Plain-language text.} The app builds its explanation for a non-technical user from the SHAP values and the training summaries saved in \code{artifacts/context\_stats.json}. It states the prediction and how it compares with the average order, the typical error of the model (about 10 minutes, since the data has no traffic or weather), and the four largest SHAP effects with the order's value next to a typical value. It then gives a ``second opinion'' sentence from LIME. The wording of that sentence follows fixed fidelity bands (a score of at least 0.7 reads ``fairly close'', at least 0.5 ``only a rough match'', below that ``a poor match'') and the number of shared top-3 features; our fidelity scores of about 0.60 therefore always fall in the ``rough match'' band. A limitations box states that the explanations describe the model and not causes, that LIME is a local approximation which can change slightly between runs, that SHAP depends on its background data, and that correlated inputs share credit. As an example, this is the text the app's function produces for the evaluation row of Case 3 (row 11):
+
+\begin{quote}
+\small
+\hd{The model expects this order to take about 48 minutes,} which is about the same as the average order (48 minutes). Because the model has no traffic or weather information, the real time is typically within about 10 minutes of this estimate, but can be further off.
+
+\hd{What mattered most for this order (SHAP, in minutes):}
+\begin{itemize}
+  \item \hd{Orders waiting to be delivered} (0; typical order: 41) removes about 5.6 min.
+  \item \hd{Time of day} (1 pm; training orders at this hour averaged 41 min (all orders: 48)) removes about 4.1 min.
+  \item \hd{Busy dashers} (0; typical order: 34) adds about 3.9 min.
+  \item \hd{Dashers on shift} (0; typical order: 37) adds about 3.4 min.
+  \item All other details together add about 2.3 min.
+\end{itemize}
+
+\hd{Second opinion (LIME):} a simple model that mimics the real one around this order is only a rough match (fit score 0.60 out of 1). The two methods share 0 of their 3 biggest factors. They only partly agree, so rely on the SHAP list above, which adds up exactly to the prediction, and treat the LIME chart as a rough guide.
+
+Some inputs were not available and were replaced by typical values: orders per dasher, estimated drive time.
+\end{quote}
+
+\hd{Reproducing the explanation results.} After the five modelling commands listed in the deployment section, three more commands from the repository root recreate every file used in this section. The explanation run uses the saved model only, takes about 62 seconds, and writes \code{experiments/explanations/} and \code{report/figures/}.
+
+\begin{lstlisting}[language=bash]
+python -m src.make_explainer_artifacts
+python -m src.make_context_stats
+python -m src.run_explanations
+\end{lstlisting}
+
+The results were produced with Python 3.12.3 and the package versions pinned in \code{requirements.txt} (numpy 2.5.5, pandas 3.1.2, scikit-learn 1.9.1, lightgbm 4.7.0, lime 0.2.0.1, shap 0.54.1). Seeds are fixed, so a rerun gives the same tables; in a second environment every table matched to within 1.4e-14, which is floating-point noise. The run also checks that the model reproduces the test RMSE of 14.27 minutes.
+
+\subsection{Limitations of the explanations}
+
+\begin{itemize}
+  \item \hd{LIME fidelity is only moderate}, and LIME gives one top-3 list for all explained rows. Its perturbed samples are unrealistic: 41\% of them contain a negative count and 99.98\% of the one-hot entries are not 0 or 1, so the black box is queried where it was never trained.
+  \item \hd{SHAP depends on its background data} and can split credit between correlated inputs, such as the dasher columns. A different background would change the baseline and the values.
+  \item \hd{Neither method gives causal effects.} They show what the model relies on, and the model itself explains only about 37\% of the variance in delivery time. A SHAP value is not the effect of changing an input.
+  \item \hd{Missing values are explained as imputed values.} For rows with missing dasher data both methods describe the median-filled input, not the missing information.
+  \item \hd{Small evaluation set.} All statistics come from 30 rows and one seed per row (five seeds for the stability row), so they describe our pipeline roughly and do not carry confidence intervals.
+  \item \hd{Data caveats from the modelling stage apply:} four weeks of 2015, dasher data mostly missing in market 6, and busy dashers above on-shift dashers in about 20\% of rows.
+\end{itemize}
+
+\hd{Conclusion.} We explain each prediction with TreeSHAP and use LIME as a cross-check. The cross-check shows that both methods rank \code{orders\_per\_dasher} and \code{est\_drive\_minutes} highly (they are LIME's top two on every row and SHAP's two largest features on average) but differ in the rest, and that LIME's fidelity is too low for it to stand alone. The app therefore presents the SHAP list as the primary explanation and the LIME chart as a rough guide, which matches the judgement made in the accuracy-versus-interpretability discussion of the modelling section.

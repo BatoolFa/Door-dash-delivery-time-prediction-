@@ -1,0 +1,94 @@
+\section{Application and deployment}
+Syeda Fatima Batool also assisted Huzaifa Iqbal and Daniyaal Bokhari during the project, including helping Daniyaal a little with the LIME and SHAP work. The LIME and SHAP implementation and its evaluation are Daniyaal Bokhari's work and are reported in the explainability section.
+
+\subsection{Interface design}
+
+The application is a single Streamlit page with one form and one button, \textbf{Predict and explain}. The form asks for 15 of the 17 original features (not the 65 encoded columns), arranged in four groups so it can be filled from top to bottom; the other two are calculated by the app, as explained below:
+
+\begin{itemize}
+  \item \textbf{Order:} total items, distinct items, subtotal, cheapest and most expensive item price.
+  \item \textbf{Restaurant and market:} store category, market and order protocol, as drop-down lists fitted on the training data.
+  \item \textbf{Dasher supply:} dashers on shift, busy dashers and outstanding orders.
+  \item \textbf{Estimates and time:} estimated order placement and drive time, hour of day and day of week.
+\end{itemize}
+
+Average item price and orders per dasher are calculated by the app, as in training. With no dashers on shift, orders per dasher is missing and the model's median imputer fills it in. Drop-downs prevent typing errors and unseen categories.
+
+\textbf{Input validation.} Errors block the prediction and are shown in red, so bad input never crashes the app: a missing or negative value, a value above the largest one seen in training, more distinct items than total items, and a minimum price above the maximum price.
+
+\textbf{What the user sees,} in this order: the predicted time in minutes with the model's typical error; LIME and SHAP bar charts for all 17 features (red raises the prediction, blue lowers it; one-hot columns are summed into one bar); the LIME diagnostics (weighted fidelity $R^2$, black-box prediction, surrogate prediction); the SHAP diagnostics (baseline, reconstructed output, absolute reconstruction error, and the scale, which is minutes); top-3 and directional agreement; and a plain-language explanation with a box on limitations. The explanation lists the four largest SHAP effects with the user's input and the minutes each adds or removes, compares each input with the training data (the typical value, or the average delivery time at that hour or day), and gives LIME as a second opinion with its fit score in words.
+
+
+
+\subsection{Deployment architecture}
+
+The application is hosted on \textbf{Streamlit Community Cloud}, which builds and runs the app from the GitHub repository (live at \url{https://doordashdeliverytimeprediction.streamlit.app/}). It deploys from the \code{main} branch with \code{app.py} as the main file, and each push rebuilds it.
+
+The repository contains everything needed at run time, so the server does not need the raw data file:
+
+\begin{itemize}
+  \item \code{final\_model.joblib}: the fitted pipeline (median imputer, then LightGBM).
+  \item \code{category\_spec.json}, \code{schema.json}, \code{model\_info.json}: encoding categories, input ranges, and column order.
+  \item \code{explainer\_artifacts.joblib}: training means and standard deviations for LIME and a 500-row SHAP background.
+  \item \code{context\_stats.json}: average delivery time by hour and day and the median of each numeric input, used in the explanation text.
+\end{itemize}
+
+These are loaded once per server process and cached.
+
+One request flows as follows:
+
+\begin{lstlisting}
+form -> validate -> build 17-feature row -> encode (category_spec)
+     -> model.predict (minutes) -> LIME + SHAP on the same row
+     -> charts, diagnostics, agreement, plain-language text
+\end{lstlisting}
+
+The application contains no call that fits or tunes a model. It only predicts and explains from saved files, and an explanation takes about half a second once the files are loaded (the first request after the server starts takes a few seconds, because that is when the model and explainer files are loaded).
+
+\subsection{Basic MLOps practices}
+Every result can be regenerated from the repository, and the application loads saved files and never retrains. The code is in the \href{https://github.com/huzaifai005/Door-dash-delivery-time-prediction-}{GitHub repository}.
+
+\begin{xltabular}{\textwidth}{@{}l Y@{}}
+\toprule
+\hd{Practice} & \hd{How we did it} \\
+\midrule
+\endhead
+Fixed pipeline & \code{src/preprocessing.py} holds cleaning, feature building and encoding, and \code{src/data.py} produces the same split every time. \\
+Experiment records & \code{run\_experiments.py} logs every tested setting to \code{experiments/cv\_results.csv} and the best settings to \code{experiments/best\_<model>.json}. \\
+One-time test evaluation & \code{evaluate\_test.py} writes \code{experiments/test\_results.json} and refuses to run again. \\
+Saved artifacts & \code{finalize.py} saves the pipeline, category spec and \code{model\_info.json}; \code{make\_explainer\_artifacts.py} and \code{make\_context\_stats.py} save the explainer file and the context statistics. \\
+Inference without retraining & The app loads these files and encodes each input with the saved category spec. It has no code that fits the model. \\
+Input validation & Range checks against the training data, logical rules, and an hour check. \\
+Pinned dependencies & \code{requirements.txt} lists exact versions and is used both locally and by the hosting platform, so the model loads with the library versions that saved it. \\
+Documentation & \code{README.md} gives setup, layout, reproduction commands and how to run the app. \\
+Hosting from version control & The deployed app is built from \code{main}. Changes were tested on a separate branch first. \\
+Repository hygiene & Virtual environments and the raw data file are excluded with \code{.gitignore}. \\
+\bottomrule
+\end{xltabular}
+
+The commands, run from the repository root:
+
+\begin{lstlisting}[language=bash]
+python -m src.run_experiments ridge
+python -m src.run_experiments rf
+python -m src.run_experiments lgbm
+python -m src.finalize lgbm
+python -m src.evaluate_test
+python -m src.make_explainer_artifacts
+python -m src.make_context_stats
+python -m src.run_explanations
+streamlit run app.py
+\end{lstlisting}
+
+The project was developed and tested with Python 3.12 (the explanation results record Python 3.12.3).
+
+\subsection{Deployment challenges and how we solved them}
+
+\begin{itemize}
+  \item \textbf{Python version and pinned packages.} Installing \code{requirements.txt} on an older Python failed (``No matching distribution found for lightgbm==4.7.0''), because the pinned packages need a recent Python. We kept the pins, since a pickled scikit-learn model should be loaded with the version that saved it. We recreated the environment with a newer Python and chose the same version in the hosting settings.
+  \item \textbf{Combining three branches.} We merged the explanation branch into a test branch, ran the app, fixed the interface differences, and only then merged into \code{main}, so the deployed version was never broken.
+  \item \textbf{No training data on the server.} LIME and SHAP need background data, but the 197,000-row file is not in the repository. The few numbers they need are saved in \code{explainer\_artifacts.joblib} (about 0.3~MB).
+  \item \textbf{Missing values.} LIME stops on a missing value, so both methods explain the imputed row, which gives the same prediction. The app lists the imputed inputs, and zero dashers on shift gives a valid prediction.
+  \item \textbf{Layout.} Long metric labels were cut off, so we shortened them and moved the full names into captions.
+ 
+\end{itemize}

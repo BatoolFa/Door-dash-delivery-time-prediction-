@@ -1,7 +1,6 @@
 """Data loading, target construction and cleaning.
 
-Every cleaning rule here must be justified in the report.
-Cutoffs marked TODO are team decisions made after EDA.
+Every cleaning rule here is justified in the report.
 """
 import numpy as np
 import pandas as pd
@@ -23,7 +22,7 @@ def add_target(df: pd.DataFrame) -> pd.DataFrame:
 def drop_bad_rows(df: pd.DataFrame, max_minutes: float = None) -> pd.DataFrame:
     """Remove rows with missing target and extreme targets.
 
-    max_minutes: TODO decide after EDA (99.9% of orders finish within ~166 min).
+    max_minutes: upper cutoff on the target. The project uses 180 minutes (MAX_MINUTES in src/data.py).
     """
     df = df.dropna(subset=[TARGET])
     if max_minutes is not None:
@@ -40,11 +39,9 @@ def add_time_features(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-# TODO: derived features (decide with team / professor), e.g.
-#   available_dashers = total_onshift_dashers - total_busy_dashers
-#   avg_item_price    = subtotal / total_items
-# Put them in a function so the Streamlit app can apply the same logic.
-# Fit imputers/encoders/scalers inside a sklearn Pipeline on TRAIN data only.
+# Derived features (avg_item_price_usd, orders_per_dasher, hour, day_of_week) are built in
+# build_features() below, so the Streamlit app applies the same logic.
+# Imputers, encoders and scalers are fitted inside a sklearn Pipeline on TRAIN data only.
 
 
 def fix_invalid_values(df: pd.DataFrame) -> pd.DataFrame:

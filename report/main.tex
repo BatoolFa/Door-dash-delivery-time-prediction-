@@ -1,0 +1,88 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{xltabular}
+\usepackage{longtable}
+\usepackage{calc}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{figures/}{./}}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.15}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[#1]}}}
+\newcommand{\brk}{\textunderscore\allowbreak{}}
+\newcommand{\code}[1]{{\let\_\brk\texttt{#1}}}
+\newcommand{\hd}[1]{\textbf{#1}}
+\newcommand{\owner}[1]{\par{\small\itshape Written by: #1}\par\vspace{2pt}}
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  frame=single,
+  rulecolor=\color{black!25},
+  backgroundcolor=\color{black!3},
+  columns=fullflexible,
+  breaklines=true,
+  xleftmargin=4pt,
+  xrightmargin=4pt
+}
+
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{Delivery Time Prediction with Explainable ML}
+\fancyhead[R]{Project 2 report}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\title{\textbf{Delivery Time Prediction with Explainable Machine Learning}\\[4pt]
+\large Project 2: MLOps and Explainable ML}
+\author{Huzaifa Iqbal\\ ERP 31563 \and Daniyaal Bokhari\\ ERP 31571 \and Syeda Fatima Batool\\ ERP 31573}
+\date{13 December 2026}
+
+\begin{document}
+\maketitle
+
+\section*{Who wrote what}
+
+\begin{xltabular}{\textwidth}{@{}l Y l@{}}
+\toprule
+\hd{Part} & \hd{Contents} & \hd{Written by} \\
+\midrule
+\endhead
+1. Modelling workflow & Problem, dataset, preprocessing, model experiments, tuning, final performance, accuracy versus interpretability, limitations & Huzaifa Iqbal \\
+2. Explainability findings & LIME and SHAP implementation, summary over the 30 test rows, seed stability, case analysis & Daniyaal Bokhari \\
+3. Application and deployment & Interface design, deployment architecture, basic MLOps practices, deployment challenges & Syeda Fatima Batool \\
+4. Links and team notes & Links, individual contributions, AI-tools declaration & All members \\
+\bottomrule
+\end{xltabular}
+
+\tableofcontents
+\newpage
+
+\input{part1_modelling}
+\clearpage
+\input{part2_explainability}
+\clearpage
+\input{part3_application}
+\clearpage
+\input{part4_links}
+
+\end{document}

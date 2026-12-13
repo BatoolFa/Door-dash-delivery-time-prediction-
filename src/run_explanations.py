@@ -332,7 +332,7 @@ def main(skip_sensitivity: bool = False, out_dir: str = "experiments/explanation
     fig, ax = plt.subplots(figsize=(7, 5.5))
     ax.barh(mean_abs.index, mean_abs.values, color="#3d7ab5")
     ax.set_xlabel("mean |SHAP value| in minutes")
-    ax.set_title(f"Global SHAP importance over {n_main} evaluation rows (17 original features)")
+    ax.set_title(f"Global SHAP importance over {n_main} evaluation rows\n(17 original features)")
     fig.tight_layout(); fig.savefig(f"{fig_dir}/fig_shap_global_bar.png", dpi=140); plt.close(fig)
 
     ordr = main.sort_values("lime_r2_weighted").reset_index(drop=True)
