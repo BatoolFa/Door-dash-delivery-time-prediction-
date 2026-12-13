@@ -230,7 +230,7 @@ else:
         a.metric("Baseline (expected value)", f"{shap_r['baseline']:.1f} min")
         b.metric("Reconstructed output", f"{shap_r['reconstructed']:.1f} min")
         a.metric("Absolute reconstruction error", f"{shap_r['abs_error']:.4f} min")
-        b.metric("Output scale", str(shap_r["scale"]))
+        b.metric("Output scale", "minutes")
 
     st.subheader("Do LIME and SHAP agree?")
     g1, g2, g3 = st.columns(3)
