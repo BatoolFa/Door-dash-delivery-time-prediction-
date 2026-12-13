@@ -1,8 +1,12 @@
 __pycache__/
 *.pyc
+data/
 .ipynb_checkpoints/
 .venv/
 venv/
 .env
 .DS_Store
 *:Zone.Identifier
+
+
+
