@@ -248,7 +248,98 @@ st.caption("Top-3 agreement = (features in both top-3 lists, ranked by absolute 
            "Both methods explain the same output (minutes) and are grouped to the 17 input features.")
 
 st.header("In plain language")
-st.write(plain_language_summary(res, typical_error_minutes=info["cv_mae_mean"]))
+
+LABELS = {
+    "total_items": "number of items", "num_distinct_items": "number of different items",
+    "subtotal_usd": "order subtotal", "min_item_price_usd": "cheapest item price",
+    "max_item_price_usd": "most expensive item price", "avg_item_price_usd": "average item price",
+    "total_onshift_dashers": "dashers on shift", "total_busy_dashers": "busy dashers",
+    "total_outstanding_orders": "orders waiting to be delivered",
+    "orders_per_dasher": "orders per dasher", "est_order_place_minutes": "estimated order placement time",
+    "est_drive_minutes": "estimated drive time", "hour": "time of day", "day_of_week": "day of the week",
+    "market_id": "market", "order_protocol": "ordering method", "store_primary_category": "type of restaurant",
+}
+
+
+def fmt_value(feature: str, v) -> str:
+    """Human-readable value of one input."""
+    if pd.isna(v):
+        return "not available, so a typical value was used"
+    if feature == "day_of_week":
+        return DAYS[int(v)]
+    if feature == "hour":
+        h = int(v)
+        return f"{(h % 12) or 12} {'am' if h < 12 else 'pm'}"
+    if feature in ("market_id", "order_protocol"):
+        return f"{feature.split('_')[0]} {int(v)}"
+    if feature == "store_primary_category":
+        return str(v)
+    if feature.endswith("_usd"):
+        return f"${v:.2f}"
+    if feature.endswith("_minutes"):
+        return f"{v:.1f} min"
+    return f"{v:.1f}" if feature == "orders_per_dasher" else f"{v:g}"
+
+
+@st.cache_resource
+def load_context():
+    """Training-data summaries saved by src/make_context_stats.py (optional)."""
+    path = ART / "context_stats.json"
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def context_phrase(feature: str, r: pd.Series, ctx) -> str:
+    """Short, data-based comparison for one input. Empty when no saved statistic exists."""
+    if not ctx or pd.isna(r[feature]):
+        return ""
+    overall = ctx["overall_mean_minutes"]
+    if feature in ("hour", "day_of_week"):
+        key = "by_hour" if feature == "hour" else "by_day"
+        item = ctx[key].get(str(int(r[feature])))
+        if item and item["n"] >= 200:
+            when = "at this hour" if feature == "hour" else "on this day"
+            return f"; training orders {when} averaged {item['mean']:.0f} min (all orders: {overall:.0f})"
+        return "; very few training orders at this hour, so the model has little to learn from"
+    med = ctx["numeric_median"].get(feature)
+    if med is not None:
+        return f"; typical order: {fmt_value(feature, med)}"
+    return ""
+
+
+def plain_explanation(res: dict, r: pd.Series, mae: float, ctx=None) -> str:
+    shp, lime = res["shap"], res["lime"]
+    pred, base = res["prediction"], shp["baseline"]
+    diff = pred - base
+    rel = "longer" if diff > 0 else "shorter"
+    lines = [f"**The model expects this order to take about {pred:.0f} minutes**, which is "
+             + (f"about {abs(diff):.0f} minutes {rel} than" if abs(diff) >= 1 else "about the same as")
+             + f" the average order ({base:.0f} minutes). "
+             f"Because the model has no traffic or weather information, the real time is typically "
+             f"within about {mae:.0f} minutes of this estimate, but can be further off.", "",
+             "**What mattered most for this order** (SHAP, in minutes):"]
+    vals = shp["values"]
+    for f in vals.abs().sort_values(ascending=False).index[:4]:
+        eff = vals[f]
+        verb = "adds" if eff > 0 else "removes"
+        lines.append(f"- **{LABELS[f].capitalize()}** ({fmt_value(f, r[f])}{context_phrase(f, r, ctx)}) {verb} about {abs(eff):.1f} min.")
+    rest = vals.drop(vals.abs().sort_values(ascending=False).index[:4]).sum()
+    lines.append(f"- All other details together {'add' if rest > 0 else 'remove'} about {abs(rest):.1f} min.")
+    n = round(res["top3_agreement"] * 3)
+    fid = lime["r2_weighted"]
+    fit = "fairly close" if fid >= 0.7 else "only a rough match" if fid >= 0.5 else "a poor match"
+    lines += ["", f"**Second opinion (LIME):** a simple model that mimics the real one around this order is {fit} "
+              f"(fit score {fid:.2f} out of 1). The two methods share {n} of their 3 biggest factors. "
+              + ("They tell a similar story, which makes the main drivers more trustworthy."
+                 if n >= 2 and fid >= 0.5 else
+                 "They only partly agree, so rely on the SHAP list above, which adds up exactly to the prediction, "
+                 "and treat the LIME chart as a rough guide.")]
+    if res["imputed_inputs"]:
+        lines += ["", "Some inputs were not available and were replaced by typical values: "
+                  + ", ".join(LABELS[f] for f in res["imputed_inputs"]) + "."]
+    return "\n".join(lines)
+
+
+st.markdown(plain_explanation(res, row.iloc[0], info["cv_mae_mean"], load_context()))
 st.info(
     "**Limitations.** These explanations describe how this model behaves, not what causes delays. "
     "LIME is a local approximation and can change slightly between runs; it is only reliable when its "
