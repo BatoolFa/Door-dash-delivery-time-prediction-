@@ -4,7 +4,7 @@ Predicts DoorDash delivery time (in minutes) from order, dasher-supply and time 
 
 Course project: Introduction to Machine Learning, Project 2 (MLOps and Explainable ML).
 
-**Live app:** [(https://doordashdeliverytimeprediction.streamlit.app/)]
+**Live app:** https://doordashdeliverytimeprediction.streamlit.app/
 
 ## Team
 
@@ -37,6 +37,7 @@ The final LightGBM model scored RMSE 14.27, MAE 10.37 and R2 0.370 on the held-o
 ## Repository layout
 
 ```
+app.py                 Streamlit app (loads saved files, never retrains)
 src/
   preprocessing.py     cleaning, feature building, category encoding
   data.py              prepare_data(): the fixed train/test split
@@ -46,18 +47,21 @@ src/
   explain.py           LIME and SHAP helpers (one row at a time, also usable by the app)
   run_explanations.py  evaluates LIME and SHAP on 30 random test rows, writes tables and figures
   make_explainer_artifacts.py  saves the small files the app's explanations need
-artifacts/             saved model, category spec, input schema
+  make_context_stats.py  saves training averages used in the app's explanation text
+artifacts/             saved model, category spec, input schema, explainer and context files
 experiments/           cross-validation log, best settings, test result
 notebooks/             EDA, models, explanations
 ```
 
 ## Setup
 
+Python 3.11 or newer is required (the pinned packages do not install on older versions). The project was developed and tested with Python 3.14.
+
 ```bash
 git clone https://github.com/huzaifai005/Door-dash-delivery-time-prediction-
 cd Door-dash-delivery-time-prediction-
 python -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
@@ -74,10 +78,11 @@ python -m src.run_experiments lgbm
 python -m src.finalize lgbm
 python -m src.evaluate_test
 python -m src.make_explainer_artifacts
+python -m src.make_context_stats
 python -m src.run_explanations
 ```
 
-`run_experiments` writes `experiments/cv_results.csv` and `experiments/best_<model>.json`. `finalize` writes the files in `artifacts/`. `evaluate_test` refuses to run twice so the test set is not reused for tuning. `make_explainer_artifacts` writes `artifacts/explainer_artifacts.joblib` (LIME's training mean and standard deviation, and a 500-row SHAP background sample). `run_explanations` only explains rows with the frozen model (about 2 minutes) and writes `experiments/explanations/` and `report/figures/`.
+`run_experiments` writes `experiments/cv_results.csv` and `experiments/best_<model>.json`. `finalize` writes the files in `artifacts/`. `evaluate_test` refuses to run twice so the test set is not reused for tuning. `make_explainer_artifacts` writes `artifacts/explainer_artifacts.joblib` (LIME's training mean and standard deviation, and a 500-row SHAP background sample). `make_context_stats` writes `artifacts/context_stats.json` (average delivery time by hour and by day, and the median of each numeric input, from the training rows only), which the app uses to put an order in context. `run_explanations` only explains rows with the frozen model (about 2 minutes) and writes `experiments/explanations/` and `report/figures/`.
 
 ## Explainability interface
 
@@ -88,7 +93,7 @@ The app imports these from `src/explain.py`. `row` is a one-row DataFrame of the
 | `explain_lime(row, seed=0)` | `weights` (17 features, minutes per +1 SD), `r2_weighted` (local fidelity), `r2_unweighted`, `local_pred` (surrogate prediction), `bb_pred` (black-box prediction), `top3` |
 | `explain_shap(row)` | `values` (17 features, minutes), `baseline` (expected value), `reconstructed`, `abs_error`, `black_box_pred`, `scale`, `top3` |
 | `explain_both(row, seed=0)` | `prediction`, `lime`, `shap`, `top3_agreement`, `shared_top3`, `directional_agreement` (NaN if no shared feature), `imputed_inputs` (inputs that were missing and replaced by the model's median imputer) |
-| `plain_language_summary(result, typical_error_minutes=None)` | a short text for a non-technical user, built from `explain_both`'s result |
+| `plain_language_summary(result, typical_error_minutes=None)` | a short generic text built from `explain_both`'s result (kept for the notebooks; the app builds its own, more detailed text from the SHAP values and `context_stats.json`) |
 
 Example: `res = explain_both(row)`, then plot `res["lime"]["weights"]` and `res["shap"]["values"]` as bar charts and show `res["lime"]["r2_weighted"]`, `res["lime"]["local_pred"]`, `res["lime"]["bb_pred"]`, `res["shap"]["baseline"]`, `res["shap"]["reconstructed"]` and `res["shap"]["abs_error"]`.
 
@@ -98,7 +103,7 @@ Example: `res = explain_both(row)`, then plot `res["lime"]["weights"]` and `res[
 streamlit run app.py
 ```
 
-The app loads the saved model from `artifacts/` and never retrains.
+The app loads the saved model from `artifacts/` and never retrains. It is deployed on Streamlit Community Cloud from the `main` branch (main file `app.py`); each push to `main` rebuilds it.
 
 ## Limitations
 
